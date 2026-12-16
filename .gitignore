@@ -1,0 +1,34 @@
+# Entornos virtuales y caché de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Variables de entorno, sesiones y secretos (NUNCA subir)
+.env
+.env.*
+!.env.example
+.whatsapp_session/
+
+# Documentos reales, bases vectoriales locales, salidas y pesos pesados
+data/chroma_db/
+data/pliegos/*
+!data/pliegos/.gitkeep
+data/salidas/*
+!data/salidas/.gitkeep
+data/imagenes_epp/*
+!data/imagenes_epp/.gitkeep
+docs/*.pdf
+models/*.pt
+*.pt
+runs/
+
+# Configuraciones de agentes / IDEs / OS
+.claude/
+.agents/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

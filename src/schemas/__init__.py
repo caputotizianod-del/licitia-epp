@@ -1,0 +1,43 @@
+"""Esquemas Pydantic compartidos de LicitIA-EPP."""
+
+from src.schemas.sourcing import (
+    CandidatoCrudoB2B,
+    EstadoEnvioWhatsApp,
+    EstimacionItem,
+    GrupoRubroB2B,
+    GrupoRubroLLM,
+    ItemPliego,
+    ListaGruposRubroLLM,
+    ListaProveedoresB2B,
+    NivelConfianzaPrecio,
+    OrigenBusquedaB2B,
+    PresupuestoEstimadoLicitacion,
+    ProveedorB2B,
+    QueryB2B,
+    RegistroEnvioWhatsApp,
+    ResultadoSourcingB2B,
+    ResultadoSourcingItem,
+    ResultadoSourcingRubro,
+    TipoProveedorB2B,
+)
+
+__all__ = [
+    "CandidatoCrudoB2B",
+    "EstadoEnvioWhatsApp",
+    "EstimacionItem",
+    "GrupoRubroB2B",
+    "GrupoRubroLLM",
+    "ItemPliego",
+    "ListaGruposRubroLLM",
+    "ListaProveedoresB2B",
+    "NivelConfianzaPrecio",
+    "OrigenBusquedaB2B",
+    "PresupuestoEstimadoLicitacion",
+    "ProveedorB2B",
+    "QueryB2B",
+    "RegistroEnvioWhatsApp",
+    "ResultadoSourcingB2B",
+    "ResultadoSourcingItem",
+    "ResultadoSourcingRubro",
+    "TipoProveedorB2B",
+]

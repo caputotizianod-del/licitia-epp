@@ -1,0 +1,16 @@
+# Plantilla de dataset en formato Ultralytics YOLO para LicitIA-EPP
+# Podés descargar un dataset etiquetado desde Roboflow Universe (exportación "YOLOv8")
+# y apuntar `path` a la carpeta descargada.
+
+path: data/dataset_epp
+train: train/images
+val: valid/images
+test: test/images
+
+names:
+  0: casco
+  1: arnes
+  2: guantes
+  3: gafas_seguridad
+  4: chaleco_reflectivo
+  5: persona
