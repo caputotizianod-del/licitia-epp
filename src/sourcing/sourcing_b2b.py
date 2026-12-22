@@ -51,6 +51,7 @@ from src.schemas.sourcing import (
     ResultadoSourcingItem,
     ResultadoSourcingRubro,
 )
+from src.security import es_url_publica_segura
 
 load_dotenv()
 
@@ -965,19 +966,30 @@ async def enriquecer_contacto_web(
     telefono = candidato.telefono
 
     async def _consultar_url(client: httpx.AsyncClient, url: str) -> str | None:
+        url_actual = url
         try:
-            resp = await client.get(
-                url,
-                headers=HEADERS_SCRAPING_DEFAULT,
-                timeout=timeout_seg,
-                follow_redirects=True,
-            )
-            if resp.status_code != 200:
-                return None
-            ctype = resp.headers.get("content-type", "").lower()
-            if "text/html" not in ctype and "application/xhtml" not in ctype:
-                return None
-            return resp.text[:250_000]
+            for _ in range(4):
+                if not es_url_publica_segura(url_actual):
+                    return None
+                resp = await client.get(
+                    url_actual,
+                    headers=HEADERS_SCRAPING_DEFAULT,
+                    timeout=timeout_seg,
+                    follow_redirects=False,
+                )
+                if resp.status_code in {301, 302, 303, 307, 308}:
+                    loc = resp.headers.get("location")
+                    if not loc:
+                        return None
+                    url_actual = urljoin(url_actual, loc)
+                    continue
+                if resp.status_code != 200:
+                    return None
+                ctype = resp.headers.get("content-type", "").lower()
+                if "text/html" not in ctype and "application/xhtml" not in ctype:
+                    return None
+                return resp.text[:250_000]
+            return None
         except Exception:
             # Captura silenciosa de timeouts, SSL, 403/5xx o errores de red
             return None

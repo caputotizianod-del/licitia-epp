@@ -38,6 +38,11 @@ from src.rag_pliegos import (
     responder_pregunta_rag,
 )
 from src.schemas.sourcing import ItemPliego
+from src.security import (
+    DIRECTORIOS_SANDBOX_DEFAULT,
+    sanitizar_identificador_seguro,
+    validar_ruta_segura,
+)
 from src.sourcing import (
     buscar_proveedores_b2b_consolidado_sync,
     buscar_proveedores_b2b_sync,
@@ -197,8 +202,17 @@ def ingestar_y_analizar_pliego(
     lo indexa en ChromaDB con trazabilidad de página y extrae su ficha
     estructurada (presupuesto, plazos, requisitos excluyentes y EPP exigidos).
     """
-    pdf_path = Path(ruta_pdf)
-    id_final = pliego_id or normalizar_pliego_id(pdf_path.name)
+    pdf_path = validar_ruta_segura(
+        ruta=ruta_pdf,
+        directorios_permitidos=DIRECTORIOS_SANDBOX_DEFAULT,
+        extensiones_permitidas={".pdf"},
+        debe_existir=True,
+    )
+    id_final = (
+        sanitizar_identificador_seguro(pliego_id)
+        if pliego_id
+        else normalizar_pliego_id(pdf_path.name)
+    )
 
     paginas = extraer_paginas_pdf(
         ruta_pdf=pdf_path,
@@ -230,10 +244,12 @@ def consultar_pliego_rag(
     Realiza una consulta RAG en lenguaje natural sobre los pliegos indexados
     en ChromaDB, devolviendo la respuesta con citas de página y los fragmentos fuente.
     """
+    id_seguro = sanitizar_identificador_seguro(pliego_id) if pliego_id else None
+    top_k_acotado = max(1, min(int(top_k), 15))
     return responder_pregunta_rag(
         pregunta=pregunta,
-        pliego_id=pliego_id,
-        top_k=top_k,
+        pliego_id=id_seguro,
+        top_k=top_k_acotado,
     )
 
 
@@ -262,12 +278,24 @@ def auditar_epp_imagen(
     """
     objetivo = list(epp_exigidos or [])
     if ruta_ficha_json:
-        for item in extraer_epp_desde_ficha_json(ruta_ficha_json):
+        ficha_segura = validar_ruta_segura(
+            ruta=ruta_ficha_json,
+            directorios_permitidos=DIRECTORIOS_SANDBOX_DEFAULT,
+            extensiones_permitidas={".json"},
+            debe_existir=True,
+        )
+        for item in extraer_epp_desde_ficha_json(ficha_segura):
             if item not in objetivo:
                 objetivo.append(item)
 
-    img_path = Path(ruta_imagen)
-    ruta_salida = f"data/salidas/{img_path.stem}_anotada.jpg"
+    img_path = validar_ruta_segura(
+        ruta=ruta_imagen,
+        directorios_permitidos=DIRECTORIOS_SANDBOX_DEFAULT,
+        extensiones_permitidas={".jpg", ".jpeg", ".png", ".webp", ".bmp"},
+        debe_existir=True,
+    )
+    stem_seguro = normalizar_pliego_id(img_path.name)
+    ruta_salida = f"data/salidas/{stem_seguro}_anotada.jpg"
 
     reporte = auditar_imagen_epp(
         ruta_imagen=img_path,
@@ -307,14 +335,34 @@ def buscar_proveedores_b2b_ar(
     ficha_obj: FichaLicitacion | None = None
     items_objetivo: list[ItemPliego] = []
 
+    # Validación temprana (fail-fast) de rutas e identificadores antes de operar o llamar APIs
+    ruta_ficha: Path | None = None
+    if ruta_ficha_json:
+        ruta_ficha = validar_ruta_segura(
+            ruta=ruta_ficha_json,
+            directorios_permitidos=DIRECTORIOS_SANDBOX_DEFAULT,
+            extensiones_permitidas={".json"},
+            debe_existir=True,
+        )
+
+    destino_xlsx_validado: Path | None = None
+    if exportar_excel and ruta_salida_excel:
+        destino_xlsx_validado = validar_ruta_segura(
+            ruta=ruta_salida_excel,
+            directorios_permitidos=DIRECTORIOS_SANDBOX_DEFAULT,
+            extensiones_permitidas={".xlsx"},
+            debe_existir=False,
+        )
+
+    id_prevalidado = sanitizar_identificador_seguro(pliego_id) if pliego_id else None
+
     if items:
         for idx, raw in enumerate(items, start=1):
             payload = dict(raw)
             payload.setdefault("item_id", f"Renglón {idx}")
             items_objetivo.append(ItemPliego.model_validate(payload))
 
-    if ruta_ficha_json:
-        ruta_ficha = Path(ruta_ficha_json)
+    if ruta_ficha is not None:
         ficha_dict = json.loads(ruta_ficha.read_text(encoding="utf-8"))
         ficha_obj = FichaLicitacion.model_validate(ficha_dict)
         if not items_objetivo:
@@ -325,11 +373,12 @@ def buscar_proveedores_b2b_ar(
             "Debés proveer al menos un ítem en `items` o una `ruta_ficha_json` con renglones/EPP."
         )
 
-    id_final = pliego_id or (
-        normalizar_pliego_id(Path(ruta_ficha_json).stem.replace("ficha_", ""))
-        if ruta_ficha_json
-        else "sourcing_manual"
-    )
+    if id_prevalidado:
+        id_final = id_prevalidado
+    elif ruta_ficha is not None:
+        id_final = normalizar_pliego_id(ruta_ficha.stem.replace("ficha_", ""))
+    else:
+        id_final = "sourcing_manual"
 
     if agrupar_por_rubro:
         resultado = buscar_proveedores_b2b_consolidado_sync(
@@ -347,7 +396,11 @@ def buscar_proveedores_b2b_ar(
         )
 
     if exportar_excel:
-        destino_xlsx = ruta_salida_excel or f"data/salidas/licitacion_{id_final}_sourcing_b2b.xlsx"
+        destino_xlsx = (
+            destino_xlsx_validado
+            if destino_xlsx_validado is not None
+            else Path(f"data/salidas/licitacion_{id_final}_sourcing_b2b.xlsx")
+        )
         ruta_guardada = exportar_sourcing_excel(
             resultado=resultado,
             ruta_salida=destino_xlsx,
